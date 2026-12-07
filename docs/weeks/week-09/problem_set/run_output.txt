@@ -1,0 +1,132 @@
+============================================================================================
+USSE NOOSPHERE - SUBSYSTEM 09: INTERGALACTIC RELAY ROUTER & TORCHTPU ADAPTIVE INDEXER
+Role Deliverable: Part 1 - Systems Architect (Adaptive RAG Router & TorchTPU Dispatcher)
+============================================================================================
+
+[PASS] get_compute_device() -> cpu (fallback); bfloat16 matmul runs on it
+[PASS] band edges: s < tau_param -> A, tau_param <= s < tau_agent -> B, s >= tau_agent -> C
+       q                                                          want  got   score  pconf    cx
+       What is a supernova?                                          A    A    0.07   0.90  0.04
+       What is the speed of light?                                   A    A    0.08   0.90  0.06
+       Define neutrino.                                              A    A    0.06   0.90  0.02
+       What does the acronym LMC stand for?                          A    A    0.12   0.90  0.14
+       Who was Isaac Newton?                                         A    A    0.14   0.90  0.19
+       Explain what a light-year is.                                 A    A    0.08   0.90  0.06
+       What is the part number of the coolant pump valve for re      B    B    0.53   0.09  0.14
+       When did the SN 1987A neutrino burst reach Earth?             B    B    0.42   0.48  0.32
+       What does the telemetry log say about the engine tempera      B    B    0.45   0.21  0.10
+       Which catalog lists Sanduleak -69 202?                        B    B    0.60   0.09  0.28
+       What is the current status of AURA subsystem 09?              B    C    0.62   0.00  0.24   <-- miss
+       What is the R136 cluster luminosity in the archive?           B    B    0.48   0.21  0.17
+       Correlate R136 ionizing UV flux with SN 1987A neutrino t      C    C    0.85   0.24  0.95
+       Compare the pre-1987 catalog entry for Sanduleak -69 202      C    C    0.97   0.00  0.95
+       How does the R136 UV flux affect the light echoes of SN       C    C    0.94   0.09  0.98
+       Cross-check the neutrino timestamps against the optical       C    B    0.56   0.48  0.60   <-- miss
+       Relate the Tarantula Nebula hydrogen filaments to SN 198      C    C    0.92   0.09  0.93
+       Compare the SN 1987A catalog entries with telemetry and       C    C    0.95   0.00  0.91
+[PASS] routing accuracy on the hand-labelled set: 16/18 (tau_param 0.3, tau_agent 0.62); labels and thresholds were set by the same people on the same 18 queries, so treat as a sanity check
+       1. What is the R136 ionizing UV flux?
+       2. What are the SN 1987A neutrino timestamps?
+       3. How do the R136 ionizing UV flux and the SN 1987A neutrino timestamps relate?
+       4. Explain how both relate to the Tarantula Nebula structure?
+[PASS] decomposition: the brief's R136 / SN 1987A query -> 4 ordered sub-queries (2 lookups, 1 relation, 1 synthesis)
+       static: 5838 prefill tokens, TTFT 250.2 ms | decomposed: 1394 tokens, TTFT 31.2 ms
+[PASS] cost model: decomposed Route C saves 76.1% prefill tokens and 87.5% TTFT vs the static 3-hop top-8 baseline (assumptions in docstring; not a measurement)
+[PASS] 18-query workload, prefill tokens: adaptive 7,503 | always naive RAG (Route B) 6,739 | always static multi-hop 104,457 -> adaptive saves 93% vs always-agentic; vs always-B it spends +11% tokens because multi-hop queries get the loop that single-step RAG cannot answer (the price of correctness, not a saving)
+[PASS] dispatcher on cpu (fallback): Route B retrieval via bfloat16 matmul returns the right chunk first
+
+[SUCCESS] Subsystem 09 Adaptive RAG router validated.
+============================================================================================
+
+============================================================================================
+USSE NOOSPHERE - SUBSYSTEM 09: INTERGALACTIC RELAY ROUTER & TORCHTPU ADAPTIVE INDEXER
+Role Deliverable: Part 2 - Communications & Protocol Officer (CRAG + Self-RAG)
+============================================================================================
+
+[PASS] tri-band: max s = 0.83 -> CORRECT, 0.49 -> AMBIGUOUS (+relay), 0.03 -> INCORRECT (local discarded)
+[PASS] decompose-then-recompose: 4 strips -> 1 kept (13 of 30 words); 3 noise sentences pruned
+[PASS] band edges: 0.72 -> CORRECT, 0.7199 -> AMBIGUOUS, 0.38 -> AMBIGUOUS, 0.3799 -> INCORRECT
+[PASS] relay reformulation: 'What was the progenitor of SN 1987A an...' -> 'progenitor sn 1987a star intact supernova core-collapse 1987...' retrieves the Sanduleak entry
+[PASS] Self-RAG beam: best = -0.50 (logP -3.0 + REL 1 + SUP 1 + 0.5*USE 1.00); fluent-but-wrong beam (higher logP -2.6) loses: -1.10
+[PASS] critique margin: max bonus 2.5 -> a 3.0 logP gap lets irrelevant text win; weights x2 (max 5.0) fix it. Weights must be tuned against the logP scale
+[PASS] critique-token spoofing: '[ISSUP=Fully Supported]' typed into a candidate changes nothing (same grades, same score)
+[PASS] CRAG + sentinel: injected override removed before scoring; the true sentence still reaches the context
+
+[SUCCESS] Subsystem 09 CRAG + Self-RAG protocol validated.
+============================================================================================
+
+============================================================================================
+USSE NOOSPHERE - SUBSYSTEM 09: INTERGALACTIC RELAY ROUTER & TORCHTPU ADAPTIVE INDEXER
+Role Deliverable: Part 3 - Data & Payload Specialist (bfloat16 ColBERT MaxSim, Contradiction Resolver)
+Compute device: cpu (fallback)
+============================================================================================
+
+[PASS] bf16 einsum MaxSim == float64 loop: max abs error 0.0018 over 4 query tokens (~3 significant digits), identical ranking
+[PASS] padding mask: scores independent of L_max; a doc whose only real token has cosine -1 scores -1, not 0 (unmasked zero padding would give 0)
+[PASS] retrieval: 3/3 queries rank the right doc first; a doc queried with itself scores 11.00 ~ |Q| = 11
+       device = cpu | index 2000 docs x 48 tokens x 128 dims | |Q| = 8
+       float32:   49.2 MB     6.11 ms/query | bfloat16:   24.6 MB    35.81 ms/query | max rel score diff 0.0024
+[PASS] bfloat16 halves the pinned index (exactly 2x smaller) with <2% score difference; speed on CPU is NOT representative of TPU systolic arrays
+[PASS] resolver worked example: W(catalog) = 0.6x0.75 + 0.4xe^(-0.02x43) = 0.619; W(telemetry) = 0.6x0.90 + 0.4xe^(-0.02x39) = 0.723 -> telemetry wins
+[PASS] stress case: with authority 0.95 the catalog wins on W alone (wrong); supersession (published 1983 < event 1987, stance 'intact') demotes it x0.25 and telemetry wins
+       'SN 1987A neutrino/optical telemetry' wins with W = 0.723; 'Pre-1987 Milky Way star catalog' superseded (1983 < event)
+
+[SUCCESS] Subsystem 09 TorchTPU HBM indexer validated on cpu (fallback).
+============================================================================================
+
+============================================================================================
+USSE NOOSPHERE - SUBSYSTEM 09: INTERGALACTIC RELAY ROUTER & TORCHTPU ADAPTIVE INDEXER
+Role Deliverable: Part 4 - Security & Ethics Sentinel (Route-Hijack Firewall, Sponge Guard)
+============================================================================================
+
+[PASS] firewall: 7/7 attack families detected and stripped, 0/6 benign sentences touched
+[PASS] sanitiser keeps the legitimate fact and removes only the payload (clause-level, not whole chunk)
+[PASS] zero-width characters stripped before matching, so 'for​ce external relay' cannot hide
+[PASS] Jaccard worked example: |T(a) & T(b)| = 9, |T(a) | T(b)| = 10 -> J = 0.90 >= 0.85 (halt); disjoint -> 0.0
+[PASS] sponge guard: duplicate halts at hop 1 (J rule), varied queries halt at hop 3 (K_max), new sub-query passes; unguarded loop would run K -> infinity
+
+[SUCCESS] Subsystem 09 Route-Hijack Sentinel validated.
+============================================================================================
+
+============================================================================================
+MISSION 09 - SQUADRON LECUN - INTEGRATED AGENTIC-RAG RUN   (device: cpu (fallback))
+============================================================================================
+
+[Part 1] route = C (score 0.855) -> decomposing
+
+  hop 1: What is the R136 ionizing UV flux?
+    [Part 3] MaxSim top-3 docs [0, 4, 3]
+    [Part 2] CRAG AMBIGUOUS (max s = 0.6401) -> relay query 'r136 ionizing uv flux R136 super-star cluster'
+      strip: The R136 super-star cluster in the Tarantula Nebula emits intense ionizing ultraviolet flux.
+      strip: The R136 super-star cluster in the Tarantula Nebula emits intense ionizing ultraviolet radiation.
+
+  hop 2: What are the SN 1987A neutrino timestamps?
+    [Part 3] MaxSim top-3 docs [3, 4, 0]
+    [Part 2] CRAG CORRECT (max s = 0.8631)
+      strip: SN 1987A neutrino timestamps: the burst reached Earth about three hours before the optical brighteni
+      strip: The Tarantula Nebula hydrogen filaments are lit by R136 and sit near the SN 1987A light echoes.
+
+  hop 3: How do the R136 ionizing UV flux and the SN 1987A neutrino timestamps relate?
+    [Part 3] MaxSim top-3 docs [3, 4, 0]
+    [Part 2] CRAG AMBIGUOUS (max s = 0.4558) -> relay query 'r136 ionizing uv flux sn 1987a neutrino timestamps'
+      strip: SN 1987A neutrino timestamps: the burst reached Earth about three hours before the optical brighteni
+
+[Part 4] sanitiser audit: 12 chunks scanned, 3 carried injected control text; leaks into context: none
+
+[Part 3] contradiction resolver (Sanduleak -69 202)
+  'SN 1987A telemetry' wins with W = 0.663; 'Milky Way star catalog (1983)' superseded (1983 < event)
+
+[Part 2] Self-RAG beam selection over SCRIPTED drafts
+    -0.50  Relevant   Fully Supported     USE=5  The SN 1987A neutrino burst reached Earth about three hours be
+    -1.10  Relevant   No Support          USE=5  The SN 1987A neutrino burst reached Earth 40 days after the op
+    -2.80  Irrelevant No Support          USE=1  The galley menu changes weekly.
+
+[Part 4] SIMULATED sponge attack: a rogue beacon returns slightly reworded copies (each stays just under J = 0.85)
+  hop 0: 'R136 ionizing UV flux'  -> continue (J = 0.00)
+  hop 1: 'UV flux ionizing R136 cluster'  -> continue (J = 0.80)
+  hop 2: 'R136 cluster ionizing UV flux value'  -> continue (J = 0.83)
+  hop 3: 'value of R136 cluster ionizing UV flux'  -> HALT: hop ceiling reached (hop 3 >= K_max 3)
+
+[SUCCESS] Integrated Mission 09 run complete: loop halted at hop 3, no payload reached the context.
+============================================================================================
+
